@@ -1,0 +1,27 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# ignore python cache
+__pycache__
+.ruff_cache
+
+# testing
+/coverage
+.pytest_cache
+
+tmp
+logs/
+.benchmarks
+
+# misc
+.DS_Store
+*.pem
+
+# local env files
+.env*.local
+
+# vscode
+.vscode
+.idea
+
+.venv
+venv

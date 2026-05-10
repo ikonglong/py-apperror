@@ -1,0 +1,95 @@
+name: Publish Python Package
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: "Select the branch to deploy from"
+        required: true
+        default: "main"
+        type: choice
+        options:
+          - main
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+        with:
+          ref: ${{ github.event.inputs.branch }}
+          # 设置权限以允许推送代码
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: 3.9
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install setuptools wheel twine
+
+      - name: Get latest commit hash
+        id: get_commit
+        run: |
+          COMMIT_HASH=$(git rev-parse --short HEAD)
+          echo "COMMIT_HASH=$COMMIT_HASH" >> $GITHUB_ENV
+
+      - name: Auto-increment version
+        id: increment_version
+        run: |
+          CURRENT_VERSION=$(grep 'version=' setup.py | sed 's/.*version="\(.*\)".*/\1/')
+          echo "Current version: $CURRENT_VERSION"
+
+          if [[ ! $CURRENT_VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid version format in setup.py: $CURRENT_VERSION"
+            exit 1
+          fi
+
+          NEW_VERSION=$(echo $CURRENT_VERSION | awk -F. '{print $1 "." $2 "." $3+1}')
+          echo "New version: $NEW_VERSION"
+
+          echo "VERSION=$NEW_VERSION" >> $GITHUB_ENV
+
+      - name: Update version in setup.py
+        run: |
+          # 使用 sed 更新 setup.py 中的版本号
+          sed -i "s/version=\".*\"/version=\"${{ env.VERSION }}\"/" setup.py
+
+      - name: Commit and push changes
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # 配置 Git 用户信息
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          # 添加更改并提交
+          git add setup.py
+          git commit -m "Bump version to ${{ env.VERSION }} [skip ci]"
+
+          # 推送更改到远程分支
+          git push origin ${{ github.event.inputs.branch }}
+
+      - name: Build package
+        run: |
+          python setup.py sdist bdist_wheel
+
+      - name: Publish to PyPI
+        env:
+          TWINE_USERNAME: __token__
+          TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
+        run: |
+          python -m twine upload dist/*
+
+      - name: Print release info
+        run: |
+          echo "Branch: ${{ github.event.inputs.branch }}"
+          echo "Commit Hash: ${{ env.COMMIT_HASH }}"
+          echo "Version: ${{ env.VERSION }}"

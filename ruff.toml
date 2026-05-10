@@ -1,0 +1,4 @@
+# 启用自动修复
+fix = true
+# 启用删除未使用的 imports
+lint.select = ["F", "I"]
